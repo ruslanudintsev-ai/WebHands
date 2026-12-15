@@ -272,6 +272,7 @@ def test_publish_requires_explicit_approval_then_verifies(tmp_path, site):
 
         approved = approve_run(out_dir, fingerprint, chrome.cdp_url)
         assert approved["status"] == STATUS_VERIFIED, (approved, site.state())
+        assert approved.get("execution_attempted") is True
         assert all(item["passed"] for item in approved["verification"])
         state = site.state()
         assert len(state["publishes"]) == 1
@@ -279,5 +280,6 @@ def test_publish_requires_explicit_approval_then_verifies(tmp_path, site):
 
         replay = approve_run(out_dir, fingerprint, chrome.cdp_url)
         assert replay["status"] == STATUS_APPROVAL_REQUIRED
+        assert not replay.get("execution_attempted")
         assert len(site.state()["publishes"]) == 1
         assert request_path.is_file()

@@ -78,6 +78,7 @@ ELEMENT_INFO_JS = r"""
     aria: el.getAttribute('aria-label') || '',
     text: (el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 200),
     value: (tag === 'input' && type === 'password') ? '' : String(el.value || '').slice(0, 200),
+    href: tag === 'a' ? String(el.href || '').slice(0, 200) : '',
     editable: tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable === true,
   };
 }
@@ -373,7 +374,7 @@ class BrowserDriver:
                 "tool": "click",
                 "target": target,
                 "page_url": self.get_url(),
-                "element": element_signature(info),
+                "element": dict(info),
                 "reason": str(exc),
             }
             raise
@@ -383,11 +384,23 @@ class BrowserDriver:
         self.check_page_url()
         return self._element_info(self._resolve(target))
 
-    def click_approved(self, target: str) -> str:
-        """Execute a click after an explicit human approval was validated by the caller."""
+    def click_approved(
+        self,
+        target: str,
+        expected_element: dict | None = None,
+        expected_url: str | None = None,
+    ) -> str:
+        """Execute a click after re-checking the approved URL and element immediately before clicking."""
         self.check_page_url()
+        if (
+            expected_url is not None
+            and self.secrets.redact(normalize_url(self.get_url())) != expected_url
+        ):
+            raise PolicyBlockedError("Page URL changed before the approved click could execute")
         locator = self._resolve(target)
         info = self._element_info(locator)
+        if expected_element is not None and element_signature(info, self.secrets) != expected_element:
+            raise PolicyBlockedError("Element changed before the approved click could execute")
         return self._perform_click(target, info, locator)
 
     def fill(self, target: str, text: str) -> str:

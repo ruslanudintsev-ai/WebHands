@@ -21,6 +21,7 @@ from .models import (
 from .policy import (
     SecretStore,
     approval_request_fingerprint,
+    display_url,
     element_signature,
     normalize_url,
     truncate,
@@ -60,10 +61,15 @@ def build_approval_request(
     action: dict[str, Any],
     reason: str,
 ) -> dict[str, Any]:
+    secrets = getattr(driver, "secrets", None)
+    if not isinstance(secrets, SecretStore):
+        secrets = SecretStore()
     clean_action = dict(action)
     clean_action["tool"] = clean_action.get("tool") or "click"
-    clean_action["page_url"] = normalize_url(str(clean_action.get("page_url") or driver.get_url()))
-    clean_action["element"] = element_signature(clean_action.get("element") or {})
+    page_url = clean_action.get("page_url") or driver.get_url()
+    clean_action["page_url"] = secrets.redact(normalize_url(str(page_url)))
+    clean_action["element"] = element_signature(clean_action.get("element") or {}, secrets=secrets)
+    clean_action["reason"] = truncate(secrets.redact(str(clean_action.get("reason") or reason)), 300)
     request = {
         "version": 1,
         "task_name": spec.name,
@@ -72,7 +78,7 @@ def build_approval_request(
         "allowed_url_prefixes": list(spec.allowed_url_prefixes),
         "verify": spec.verify,
         "action": clean_action,
-        "reason": truncate(str(reason), 300),
+        "reason": truncate(secrets.redact(str(reason)), 300),
         "created_at": _now(),
     }
     request["fingerprint"] = approval_request_fingerprint(request)
@@ -91,7 +97,7 @@ def approve_run(
     cdp_url: str,
     secrets: SecretStore | None = None,
 ) -> dict[str, Any]:
-    """Execute exactly one previously blocked action after an explicit human approval."""
+    """Attempt at most one previously blocked action after an explicit human approval."""
     run_dir = Path(run_dir)
     request_path = run_dir / "approval_request.json"
     if not request_path.is_file():
@@ -166,7 +172,7 @@ def approve_run(
         driver.connect()
         driver.attach(tab_id=request.get("tab_id"))
         expected_url = normalize_url(str(action.get("page_url", "")))
-        actual_url = normalize_url(driver.get_url())
+        actual_url = secrets.redact(normalize_url(driver.get_url()))
         if actual_url != expected_url:
             result = {
                 "status": STATUS_POLICY_BLOCKED,
@@ -190,7 +196,7 @@ def approve_run(
             trace.event("approval_rejected", reason="stale_element", fingerprint=fingerprint)
             return trace.clean(result)
 
-        if element_signature(info) != action.get("element"):
+        if element_signature(info, secrets=secrets) != action.get("element"):
             result = {
                 "status": STATUS_POLICY_BLOCKED,
                 "error": "Element changed since approval was requested; review the task again",
@@ -212,13 +218,18 @@ def approve_run(
 
         trace.event("approval_granted", fingerprint=fingerprint, task=request.get("task_name"), target=target)
         try:
-            message = driver.click_approved(target)
+            message = driver.click_approved(
+                target,
+                expected_element=action["element"],
+                expected_url=expected_url,
+            )
         except WebHandsError as exc:
             result = {
                 "status": STATUS_POLICY_BLOCKED,
                 "error": truncate(str(exc), 300),
                 "fingerprint": fingerprint,
                 "verification": [],
+                "execution_attempted": True,
             }
             trace.event("approval_execution_failed", fingerprint=fingerprint, error=result["error"])
             return trace.clean(result)
@@ -236,8 +247,9 @@ def approve_run(
             "task_name": request.get("task_name"),
             "message": truncate(message, 300),
             "verification": verification,
-            "page_url": normalize_url(driver.get_url()),
+            "page_url": display_url(driver.get_url()),
             "executed_at": _now(),
+            "execution_attempted": True,
         }
         if not all_verified:
             result["error"] = "independent verification failed after approved action"
@@ -254,6 +266,7 @@ def approve_run(
             "error": truncate(str(exc), 300),
             "fingerprint": fingerprint,
             "verification": [],
+            "execution_attempted": marker_owned,
         }
         trace.event("approval_execution_failed", fingerprint=fingerprint, error=result["error"])
         return trace.clean(result)
@@ -263,6 +276,7 @@ def approve_run(
             "error": truncate(f"{type(exc).__name__}: {exc}", 300),
             "fingerprint": fingerprint,
             "verification": [],
+            "execution_attempted": marker_owned,
         }
         trace.event("approval_execution_failed", fingerprint=fingerprint, error=type(exc).__name__)
         return trace.clean(result)

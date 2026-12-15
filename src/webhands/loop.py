@@ -23,7 +23,7 @@ from .models import (
     STATUS_VERIFIED,
     TaskSpec,
 )
-from .policy import truncate
+from .policy import display_url, truncate
 from .prompts import SYSTEM_PROMPT, build_user_message
 from .tools import TOOL_SCHEMAS, ToolExecutor
 from .trace import TraceWriter
@@ -227,7 +227,7 @@ def run_agent_loop(
                                 "approval_requested",
                                 fingerprint=request["fingerprint"],
                                 tool=request["action"].get("tool"),
-                                page_url=request["action"].get("page_url"),
+                                page_url=display_url(str(request["action"].get("page_url") or "")),
                                 element=request["action"].get("element"),
                                 reason=request.get("reason"),
                             )

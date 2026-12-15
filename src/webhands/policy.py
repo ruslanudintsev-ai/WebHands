@@ -272,12 +272,18 @@ class Policy:
                 )
 
 
-ELEMENT_SIGNATURE_KEYS = ("tag", "type", "id", "name", "title", "aria", "text")
+ELEMENT_SIGNATURE_KEYS = ("tag", "type", "id", "name", "value", "href", "title", "aria", "text")
 
 
-def element_signature(info: dict) -> dict[str, str]:
+def element_signature(info: dict, secrets: SecretStore | None = None) -> dict[str, str]:
     """Stable description of an element for approval binding (no passwords)."""
-    return {key: str(info.get(key) or "").strip()[:200] for key in ELEMENT_SIGNATURE_KEYS}
+    signature: dict[str, str] = {}
+    for key in ELEMENT_SIGNATURE_KEYS:
+        value = str(info.get(key) or "").strip()
+        if secrets is not None:
+            value = secrets.redact(value)
+        signature[key] = value[:200]
+    return signature
 
 
 def _canonical_action(action: dict) -> dict:
@@ -291,14 +297,14 @@ def _canonical_action(action: dict) -> dict:
 
 
 def approval_fingerprint(action: dict) -> str:
-    """Short fingerprint binding approval to action, target, page URL, element and reason."""
+    """SHA-256 fingerprint binding approval to action, target, page URL, element and reason."""
     canonical = _canonical_action(action)
     payload = json.dumps(canonical, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def approval_request_fingerprint(request: dict) -> str:
-    """Fingerprint bound to the whole approval request (action, policy scope and checks)."""
+    """SHA-256 fingerprint bound to the whole approval request (action, policy scope and checks)."""
     raw_prefixes = request.get("allowed_url_prefixes")
     prefixes = (
         [normalize_url(str(item)) for item in raw_prefixes]
@@ -316,4 +322,4 @@ def approval_request_fingerprint(request: dict) -> str:
         "reason": str(request.get("reason") or ""),
     }
     payload = json.dumps(canonical, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()

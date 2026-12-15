@@ -177,9 +177,10 @@ def _cmd_approve(args: argparse.Namespace) -> int:
         print(f"ERROR: run directory not found: {run_dir}", file=sys.stderr)
         return 2
     result = approve_run(run_dir, args.fingerprint, cdp_url, secrets)
-    (run_dir / "approval_result.json").write_text(
-        json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    if result.get("execution_attempted"):
+        (run_dir / "approval_result.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
     print(f"STATUS: {result.get('status')}")
     for check in result.get("verification") or []:
         mark = "PASS" if check.get("passed") else "FAIL"
