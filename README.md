@@ -51,6 +51,20 @@ pip install -e ".[dev]"
 python -m playwright install chromium
 ```
 
+To run the optional CrashFlow recovery test, use Python 3.12 or newer and
+install the test extra:
+
+```bash
+python -m pip install -e ".[dev,recovery-test]"
+python -m pytest tests/test_crashflow_recovery.py
+```
+
+The test uses a local fake editor and a scripted model. It checks that a worker
+crash before Save can be recovered, and that a crash after Save leaves the
+outcome for verification rather than sending a second Save request. It does
+not publish, contact a real account or require Ollama.
+
+
 Running WebHands against your own already-open browser over CDP does not need
 Playwright's bundled browser — only the Python package.
 
