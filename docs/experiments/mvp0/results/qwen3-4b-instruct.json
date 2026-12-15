@@ -32,5 +32,5 @@
   "error": null,
   "source": "live_ollama_existing",
   "success": true,
-  "missing_tool_calls": 0
+  "terminal_no_tool_call_failure": false
 }

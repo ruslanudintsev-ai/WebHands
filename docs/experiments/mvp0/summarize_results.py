@@ -15,17 +15,17 @@ def summarize(paths: list[Path]) -> str:
         "",
         "Generated from cleaned result JSON only. `live_ollama_existing` denotes a previously recorded live run; it is not a rerun. `scripted_fixture` denotes a deterministic fake-server run.",
         "",
-        "| Source | Exact model tag | Success | Missing tool calls | Requests | Latency (s) |",
+        "| Source | Exact model tag | Success | Terminal no-tool-call failure | Requests | Latency (s) |",
         "|---|---|---:|---:|---:|---:|",
     ]
     for row in rows:
         lines.append(
             f"| {row.get('source', 'unspecified')} | `{row['model']}` | "
             f"{'yes' if row.get('success', row.get('status') == 'VERIFIED') else 'no'} | "
-            f"{row.get('missing_tool_calls', 'unknown')} | {row.get('model_requests', 'unknown')} | "
+            f"{row.get('terminal_no_tool_call_failure', 'unknown')} | {row.get('model_requests', 'unknown')} | "
             f"{row.get('duration_s', 'unknown')} |"
         )
-    lines += ["", "Missing tool calls count model responses that produced no tool call and ended in `MODEL_ERROR`; other outcomes are not counted as missing calls.", ""]
+    lines += ["", "`true` means the run ended with WebHands' exact `MODEL_ERROR` message `model returned no tool calls` (after its bounded retry); other model errors are reported as `false`. Historical rows without this field remain `unknown`.", ""]
     return "\n".join(lines)
 
 

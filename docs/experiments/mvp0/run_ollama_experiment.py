@@ -73,7 +73,9 @@ def main() -> int:
                 "model": args.model,
                 "status": result.status,
                 "success": result.status == "VERIFIED",
-                "missing_tool_calls": int(result.status == "MODEL_ERROR" and "tool call" in (result.error or "").lower()),
+                "terminal_no_tool_call_failure": (
+                    result.status == "MODEL_ERROR" and result.error == "model returned no tool calls"
+                ),
                 "steps": result.steps,
                 "model_requests": result.model_requests,
                 "duration_s": result.duration_s,

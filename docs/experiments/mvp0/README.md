@@ -32,8 +32,11 @@ request count and latency. `live_ollama_existing` means an existing historical
 live Ollama result; it does not mean the current machine reran it. The runner
 labels new runs `live_ollama`. Deterministic fake-server tests should be labeled
 `scripted_fixture` and kept as separate rows; they do not measure model
-compatibility or Ollama latency. Missing tool calls count only model responses
-that produced no tool call and ended in `MODEL_ERROR`.
+compatibility or Ollama latency. `terminal_no_tool_call_failure` is `true` only for WebHands' exact terminal
+`MODEL_ERROR` message, `model returned no tool calls` (after the bounded retry);
+other model errors are `false`. Old summaries lacking this field render as
+`unknown`. There is no historical failure row with sanitized, verified evidence
+in this repository; the two retained results both passed.
 
 ## Previously recorded live Ollama results
 
