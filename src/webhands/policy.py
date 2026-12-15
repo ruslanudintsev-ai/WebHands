@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import posixpath
 from dataclasses import dataclass
@@ -269,3 +270,50 @@ class Policy:
                     f"Submitting this form with Enter matches forbidden action {term!r}; "
                     "explicit human approval is required"
                 )
+
+
+ELEMENT_SIGNATURE_KEYS = ("tag", "type", "id", "name", "title", "aria", "text")
+
+
+def element_signature(info: dict) -> dict[str, str]:
+    """Stable description of an element for approval binding (no passwords)."""
+    return {key: str(info.get(key) or "").strip()[:200] for key in ELEMENT_SIGNATURE_KEYS}
+
+
+def _canonical_action(action: dict) -> dict:
+    return {
+        "tool": action.get("tool"),
+        "target": action.get("target"),
+        "page_url": normalize_url(str(action.get("page_url", ""))),
+        "element": element_signature(action.get("element") or {}),
+        "reason": str(action.get("reason", "")),
+    }
+
+
+def approval_fingerprint(action: dict) -> str:
+    """Short fingerprint binding approval to action, target, page URL, element and reason."""
+    canonical = _canonical_action(action)
+    payload = json.dumps(canonical, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def approval_request_fingerprint(request: dict) -> str:
+    """Fingerprint bound to the whole approval request (action, policy scope and checks)."""
+    raw_prefixes = request.get("allowed_url_prefixes")
+    prefixes = (
+        [normalize_url(str(item)) for item in raw_prefixes]
+        if isinstance(raw_prefixes, list)
+        else raw_prefixes
+    )
+    canonical = {
+        "version": request.get("version"),
+        "task_name": request.get("task_name"),
+        "tab_id": request.get("tab_id"),
+        "target_url": normalize_url(str(request.get("target_url") or "")),
+        "allowed_url_prefixes": prefixes,
+        "verify": request.get("verify"),
+        "action": _canonical_action(request.get("action") or {}),
+        "reason": str(request.get("reason") or ""),
+    }
+    payload = json.dumps(canonical, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]

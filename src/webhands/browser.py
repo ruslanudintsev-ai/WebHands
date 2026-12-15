@@ -10,12 +10,13 @@ from urllib.parse import quote
 from playwright.sync_api import sync_playwright
 
 from .errors import (
+    ApprovalRequiredError,
     PolicyBlockedError,
     TabAmbiguousError,
     TabNotFoundError,
     ToolInputError,
 )
-from .policy import Policy, SecretStore, UrlPolicy, display_url, normalize_url, truncate, url_matches_prefix
+from .policy import Policy, SecretStore, UrlPolicy, display_url, element_signature, normalize_url, truncate, url_matches_prefix
 
 REF_RE = re.compile(r"^wh-\d+$")
 
@@ -338,11 +339,7 @@ class BrowserDriver:
     def _element_info(self, locator) -> dict[str, Any]:
         return locator.evaluate(ELEMENT_INFO_JS)
 
-    def click(self, target: str) -> str:
-        self.check_page_url()
-        locator = self._resolve(target)
-        info = self._element_info(locator)
-        self.policy.check_click(info)
+    def _perform_click(self, target: str, info: dict, locator) -> str:
         before_blocked = len(self.blocked_events)
         try:
             locator.click(timeout=5000)
@@ -364,6 +361,34 @@ class BrowserDriver:
             raise
         label = truncate(info.get("text") or info.get("aria") or info.get("name") or target, 80)
         return f"Clicked [{target}] {label!r}; current URL: {display_url(page.url)}"
+
+    def click(self, target: str) -> str:
+        self.check_page_url()
+        locator = self._resolve(target)
+        info = self._element_info(locator)
+        try:
+            self.policy.check_click(info)
+        except ApprovalRequiredError as exc:
+            exc.approval = {
+                "tool": "click",
+                "target": target,
+                "page_url": self.get_url(),
+                "element": element_signature(info),
+                "reason": str(exc),
+            }
+            raise
+        return self._perform_click(target, info, locator)
+
+    def element_info_for_ref(self, target: str) -> dict[str, Any]:
+        self.check_page_url()
+        return self._element_info(self._resolve(target))
+
+    def click_approved(self, target: str) -> str:
+        """Execute a click after an explicit human approval was validated by the caller."""
+        self.check_page_url()
+        locator = self._resolve(target)
+        info = self._element_info(locator)
+        return self._perform_click(target, info, locator)
 
     def fill(self, target: str, text: str) -> str:
         self.check_page_url()

@@ -27,6 +27,11 @@ isolation.
 - Popups opened by the pinned page are closed and recorded.
 - Clicks matching built-in or task-configured destructive labels (publish,
   delete, pay, sign out, account/security, ...) stop with `APPROVAL_REQUIRED`.
+  Execution requires a separate human `webhands approve` call bound to a
+  fingerprint over the whole request (action/target, page URL, element
+  signature, reason, tab id, allowed URL prefixes, target URL and verify
+  checks); tampered requests, stale URL/elements and replays are refused
+  (`approval_execution.json` claimed only after validation, atomically).
 - `press_key("Enter")` can submit only a focused GET form whose action/controls do
   not contain forbidden action labels; non-GET forms and forms with publish/
   delete/pay controls stop with `APPROVAL_REQUIRED`.
@@ -49,6 +54,9 @@ isolation.
   models for pages with sensitive content. Prefer a local Ollama model.
 - Independent verification checks the declared selectors/URL/values; it is not
   a proof of semantic intent. Choose checks that represent real completion.
+- Approval is a single human-approved click with URL/element binding and
+  post-approval verification; it does not prove the action's broader semantic
+  effect beyond those checks.
 - MVP does not include account registration, password manager integration or
   automatic login flows; use only pre-authorized sessions.
 - No CAPTCHA bypass, no stealth/proxy bypassing, no multi-tab operation.

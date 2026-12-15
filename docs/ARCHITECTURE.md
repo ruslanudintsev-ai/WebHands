@@ -40,6 +40,7 @@ flowchart LR
 | `policy.py` | URL normalization and prefix checks, forbidden click gate, password-fill gate, secret store + origin scoping + redaction |
 | `tools.py` | Eight-tool OpenAI schema, argument validation, dispatch, terminal outcomes |
 | `loop.py` | Model loop, budgets, repeat detection, context compaction, final status, result object |
+| `approval.py` | Approval request/fingerprint, stale URL/element checks, single-use approved click execution and post-approval verification |
 | `verifier.py` | Independent DOM checks (`url_prefix`, `text_contains`, `value_contains`, `value_nonempty`, `element_exists`) |
 | `llm.py` | Minimal OpenAI-compatible `/chat/completions` client using `urllib` |
 | `trace.py` | Append-only JSONL events with secret redaction; never logs page text or secret values |
@@ -86,11 +87,34 @@ flowchart LR
 No tool exposes arbitrary JavaScript, raw CDP, HTTP requests, cookie/storage
 reads, filesystem or shell access.
 
+## Human approval flow
+
+Forbidden clicks (`click` labels such as Publish/Delete/Pay) never execute
+during a normal model run. Instead the loop stops with `APPROVAL_REQUIRED`,
+stores `approval_request.json` (task verify checks, tab id, allowed URL
+prefixes, target URL, exact action, page URL, element signature, reason and a
+fingerprint over all of those fields) and exits. A human reviews the request and
+calls:
+
+```bash
+webhands approve --run-dir <out> --fingerprint <fp> --cdp-url <cdp>
+```
+
+`approve_run()` recomputes and checks the request fingerprint, re-attaches to
+the pinned tab, and verifies the URL and element signature are unchanged
+(otherwise it stops with `POLICY_BLOCKED` without consuming the marker). Only
+then does it atomically acquire the single-use `approval_execution.json`
+marker, perform the approved click without re-running the model, wait, run the
+independent `verify` checks and write `approval_result.json`. Tampered requests,
+stale targets and replays are refused. The model never sees or sets the
+approval fingerprint. Non-click gates (for example Enter on a non-GET form)
+still stop with `APPROVAL_REQUIRED` and do not produce a resumable request.
+
 ## State machine
 
 - `FINISH` + all checks pass → `VERIFIED`
 - `FINISH` + any check fails → `VERIFICATION_FAILED`
-- Forbidden click → `APPROVAL_REQUIRED`
+- Forbidden click → `APPROVAL_REQUIRED` (gated clicks write `approval_request.json`)
 - Disallowed navigation/popup/secret origin/password fill → `POLICY_BLOCKED`
 - Repeated identical call → `LOOP_DETECTED`
 - Step/time/request budget → `BUDGET_EXCEEDED`
@@ -105,7 +129,9 @@ reads, filesystem or shell access.
   secret scoping are enforced outside the model. Page text is framed as data in
   the prompt, but the primary boundary is the restricted tool surface.
 - **Model output is untrusted.** Tool arguments are validated; refs must exist;
-  forbidden actions stop the run; success is decided by the independent verifier.
+  forbidden actions are gated; success is decided by the independent verifier.
+  A human-approved click is executed only after fingerprint, URL and element
+  checks pass.
 - **Secrets stay local.** The model sees secret names only. Values are typed
   directly by Playwright, redacted from snapshots and traces, and scoped to an
   origin. Password field values are never included in snapshots.

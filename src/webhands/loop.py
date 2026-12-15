@@ -7,6 +7,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from .approval import build_approval_request
 from .browser import BrowserDriver
 from .errors import ModelError, WebHandsError
 from .llm import LLMResponse
@@ -42,6 +43,7 @@ class RunResult:
     model: str = ""
     tab_id: str | None = None
     blocked_events: list[dict[str, Any]] = field(default_factory=list)
+    approval_request: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -215,6 +217,22 @@ def run_agent_loop(
                 if outcome.terminal is not None:
                     terminal = outcome.terminal
                     terminal_summary = outcome.summary
+                    if outcome.terminal == STATUS_APPROVAL_REQUIRED and outcome.approval:
+                        try:
+                            request = build_approval_request(
+                                spec, driver, outcome.approval, outcome.summary or str(outcome.message)
+                            )
+                            result.approval_request = request
+                            trace.event(
+                                "approval_requested",
+                                fingerprint=request["fingerprint"],
+                                tool=request["action"].get("tool"),
+                                page_url=request["action"].get("page_url"),
+                                element=request["action"].get("element"),
+                                reason=request.get("reason"),
+                            )
+                        except Exception as exc:
+                            trace.event("approval_request_error", error=type(exc).__name__)
                     stop_outer = True
                     break
 

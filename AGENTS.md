@@ -17,7 +17,7 @@ Rules for AI agents and contributors working in this repository.
 1. The model never receives arbitrary Python, shell, filesystem, network or raw-JavaScript tools.
 2. The agent works in one explicitly selected, user-authorized tab and only within `allowed_url_prefixes`.
 3. Secrets are typed locally by `type_secret` only; secret values never reach model prompts, traces or logs. Password fields are never read back.
-4. Dangerous actions (publish, delete, pay, account/security changes, unlabeled submit buttons) are blocked with `APPROVAL_REQUIRED`.
+4. Dangerous actions (publish, delete, pay, account/security changes, unlabeled submit buttons) are blocked with `APPROVAL_REQUIRED`; execution requires a separate human `webhands approve` bound to the action fingerprint, and replays are refused.
 5. Independent verification (`verify` checks against the real page) — not the model's message — decides `VERIFIED`.
 6. Loop control is mandatory: bounded steps/time/request budget and repeated-action detection.
 7. Use fake data in tests; do not connect real accounts until the security tests pass.

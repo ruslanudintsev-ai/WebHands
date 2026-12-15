@@ -46,8 +46,11 @@ browser experiments in [`experiments/stage0/`](experiments/stage0/REPORT.md).
       leases and idempotency keys) so interrupted runs can resume safely.
 - [ ] Memory of verified scenarios: store stable selectors/steps for repetitive
       workflows and replay without an LLM call on every step.
-- [ ] Approval workflow: queue a blocked action for explicit owner approval
-      with a redacted summary, then resume on confirmation.
+- [x] Single-click approval flow: blocked click -> `approval_request.json`
+      with whole-request fingerprint -> human `webhands approve` -> tamper and
+      stale checks -> independent verification -> `approval_result.json`
+      (replay refused).
+- [ ] Multi-action approval queue/UI and durable resume of the whole agent loop.
 - [ ] Multi-tab workspace policy: explicit allowlist of tab ids per task while
       keeping the same tool surface.
 - [ ] Local OS credential vault integration (e.g. Windows Credential Manager /

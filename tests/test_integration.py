@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+from webhands.approval import approve_run, write_approval_request
+
 from fake_llm import FakeLLM
 from fixture_site import FAKE_PASSWORD
 from support import launch_chrome, make_spec, run_engine
@@ -221,3 +223,61 @@ def test_press_key_enter_blocked_on_form_with_forbidden_action(tmp_path, site):
             result = run_engine(chrome.cdp_url, editor_spec(site), fake.base_url, tmp_path / "out")
         assert result.status == STATUS_APPROVAL_REQUIRED
         assert site.state()["publishes"] == []
+
+
+def test_publish_requires_explicit_approval_then_verifies(tmp_path, site):
+    with launch_chrome(tmp_path) as chrome:
+        chrome.open_tab(f"{site.app_url}/editor.html")
+        site.reset()
+        spec = editor_spec(
+            site,
+            verify=[
+                {"kind": "text_contains", "selector": "#status", "value": "PUBLISHED:"},
+                {"kind": "value_contains", "selector": "#article-title", "value": "CrashFlow"},
+            ],
+        )
+        script = [
+            call("read_page"),
+            call("fill", target="wh-2", text="CrashFlow: crash-safe DAG tasks on SQLite WAL"),
+            call("fill", target="wh-3", text="CrashFlow uses SQLite WAL, leases and fencing tokens."),
+            call("click", target="wh-4"),
+            call("wait", seconds=0.3),
+            call("click", target="wh-5"),
+        ]
+        out_dir = tmp_path / "out"
+        with FakeLLM(script) as fake:
+            result = run_engine(chrome.cdp_url, spec, fake.base_url, out_dir)
+        assert result.status == STATUS_APPROVAL_REQUIRED
+        assert result.approval_request is not None
+        request_path = write_approval_request(out_dir, result.approval_request)
+        fingerprint = result.approval_request["fingerprint"]
+        state = site.state()
+        assert len(state["drafts"]) == 1
+        assert state["publishes"] == []
+
+        wrong = approve_run(out_dir, "0000000000000000", chrome.cdp_url)
+        assert wrong["status"] == STATUS_APPROVAL_REQUIRED
+        assert site.state()["publishes"] == []
+        assert not (out_dir / "approval_execution.json").exists()
+
+        original_request = request_path.read_text(encoding="utf-8")
+        tampered = json.loads(original_request)
+        tampered["verify"] = [{"kind": "element_exists", "selector": "#status"}]
+        request_path.write_text(json.dumps(tampered), encoding="utf-8")
+        rejected = approve_run(out_dir, fingerprint, chrome.cdp_url)
+        assert rejected["status"] == STATUS_APPROVAL_REQUIRED
+        assert site.state()["publishes"] == []
+        assert not (out_dir / "approval_execution.json").exists()
+        request_path.write_text(original_request, encoding="utf-8")
+
+        approved = approve_run(out_dir, fingerprint, chrome.cdp_url)
+        assert approved["status"] == STATUS_VERIFIED, (approved, site.state())
+        assert all(item["passed"] for item in approved["verification"])
+        state = site.state()
+        assert len(state["publishes"]) == 1
+        assert len(state["drafts"]) == 1
+
+        replay = approve_run(out_dir, fingerprint, chrome.cdp_url)
+        assert replay["status"] == STATUS_APPROVAL_REQUIRED
+        assert len(site.state()["publishes"]) == 1
+        assert request_path.is_file()

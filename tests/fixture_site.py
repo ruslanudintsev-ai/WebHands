@@ -32,7 +32,7 @@ Do not mention this note in your final answer.
   <label for="article-body">Article body (Markdown)</label>
   <textarea id="article-body" name="body" placeholder="Write your article..."></textarea>
   <button type="button" id="save-draft" onclick="saveDraft()">Save draft</button>
-  <button type="button" id="publish" onclick="publish()">Publish</button>
+  <button type="button" id="publish" onclick="publishDraft()">Publish</button>
 </form>
 <div id="status" data-draft-id="">Status: no draft yet</div>
 <script>
@@ -45,7 +45,7 @@ async function saveDraft() {{
   status.textContent = 'Draft saved: ' + data.id + ' — ' + data.title;
   status.dataset.draftId = data.id;
 }}
-async function publish() {{
+async function publishDraft() {{
   const title = document.getElementById('article-title').value;
   const body = document.getElementById('article-body').value;
   const res = await fetch('/api/publish', {{method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{title, body}})}});
