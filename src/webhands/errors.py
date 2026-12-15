@@ -28,6 +28,10 @@ class PolicyBlockedError(WebHandsError):
 class ApprovalRequiredError(WebHandsError):
     """An action requires explicit human approval (publish, delete, pay, ...)."""
 
+    def __init__(self, message: str, *, approval: dict | None = None):
+        super().__init__(message)
+        self.approval = approval
+
 
 class ToolInputError(WebHandsError):
     """The model passed invalid arguments to a tool."""

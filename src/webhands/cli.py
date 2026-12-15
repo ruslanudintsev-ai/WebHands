@@ -8,12 +8,13 @@ import os
 import sys
 from pathlib import Path
 
+from .approval import approve_run, write_approval_request
 from .browser import BrowserDriver, list_open_tabs
 from .errors import WebHandsError
 from .llm import OpenAICompatibleClient
 from .loop import RunResult, run_agent_loop
 from .models import STATUS_SETUP_ERROR, STATUS_VERIFIED, TaskSpec
-from .policy import SecretStore, truncate
+from .policy import SecretStore, display_url, truncate
 from .trace import TraceWriter
 
 
@@ -128,6 +129,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
     (out_dir / "result.json").write_text(
         json.dumps(result.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    if result.approval_request:
+        write_approval_request(out_dir, result.approval_request)
     print(f"STATUS: {result.status}")
     print(f"STEPS: {result.steps}  MODEL_REQUESTS: {result.model_requests}  DURATION: {result.duration_s}s")
     if result.verification:
@@ -138,8 +141,54 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"SUMMARY: {truncate(result.summary, 300)}")
     if result.error:
         print(f"ERROR: {truncate(result.error, 300)}")
+    if result.approval_request:
+        request = result.approval_request
+        action = request.get("action") or {}
+        print(f"APPROVAL FINGERPRINT: {request.get('fingerprint')}")
+        print(
+            "APPROVAL ACTION: "
+            f"{action.get('tool')} target={action.get('target')} "
+            f"element={truncate(secrets.redact(str((action.get('element') or {}).get('text', ''))), 80)!r} "
+            f"url={display_url(str(action.get('page_url') or ''))}"
+        )
+        print(
+            "APPROVE WITH: webhands approve --run-dir "
+            f"{out_dir} --fingerprint {request.get('fingerprint')} --cdp-url {cdp_url}"
+        )
     print(f"EVIDENCE: {out_dir}")
     return 0 if result.status == STATUS_VERIFIED else 2
+
+
+def _cmd_approve(args: argparse.Namespace) -> int:
+    cdp_url = args.cdp_url or os.environ.get("WEBHANDS_CDP_URL")
+    if not cdp_url:
+        print("ERROR: --cdp-url or WEBHANDS_CDP_URL is required", file=sys.stderr)
+        return 2
+    secrets = SecretStore()
+    secrets_file = args.secrets_file or os.environ.get("WEBHANDS_SECRETS_FILE")
+    if secrets_file:
+        try:
+            secrets = SecretStore.from_file(secrets_file)
+        except WebHandsError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+    run_dir = Path(args.run_dir)
+    if not run_dir.is_dir():
+        print(f"ERROR: run directory not found: {run_dir}", file=sys.stderr)
+        return 2
+    result = approve_run(run_dir, args.fingerprint, cdp_url, secrets)
+    (run_dir / "approval_result.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"STATUS: {result.get('status')}")
+    for check in result.get("verification") or []:
+        mark = "PASS" if check.get("passed") else "FAIL"
+        print(f"VERIFY {mark} {check.get('kind')}: {truncate(str(check.get('detail', '')), 120)}")
+    if result.get("message"):
+        print(f"MESSAGE: {truncate(str(result['message']), 200)}")
+    if result.get("error"):
+        print(f"ERROR: {truncate(str(result['error']), 300)}")
+    return 0 if result.get("status") == STATUS_VERIFIED else 2
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -162,6 +211,13 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--max-seconds", type=float)
     run.add_argument("--temperature", type=float, default=0.0)
     run.set_defaults(func=_cmd_run)
+
+    approve = sub.add_parser("approve", help="Execute one blocked action after explicit human approval")
+    approve.add_argument("--run-dir", required=True, help="Run evidence directory containing approval_request.json")
+    approve.add_argument("--fingerprint", required=True, help="Approval fingerprint printed by the run")
+    approve.add_argument("--cdp-url", help="CDP endpoint, e.g. http://127.0.0.1:9222")
+    approve.add_argument("--secrets-file", help="JSON secret store outside the repository (or WEBHANDS_SECRETS_FILE)")
+    approve.set_defaults(func=_cmd_approve)
     return parser
 
 

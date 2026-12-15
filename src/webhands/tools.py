@@ -148,6 +148,7 @@ class ToolOutcome:
     message: str
     terminal: str | None = None
     summary: str | None = None
+    approval: dict[str, Any] | None = None
 
 
 def _safe_args_for_trace(name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -181,7 +182,12 @@ class ToolExecutor:
         except ApprovalRequiredError as exc:
             message = f"APPROVAL_REQUIRED: {exc}"
             self.trace.event("tool_result", step=step, tool=name, terminal=STATUS_APPROVAL_REQUIRED, message=message)
-            return ToolOutcome(message=message, terminal=STATUS_APPROVAL_REQUIRED, summary=str(exc))
+            return ToolOutcome(
+                message=message,
+                terminal=STATUS_APPROVAL_REQUIRED,
+                summary=str(exc),
+                approval=getattr(exc, "approval", None),
+            )
         except PolicyBlockedError as exc:
             message = f"POLICY_BLOCKED: {exc}"
             self.trace.event("tool_result", step=step, tool=name, terminal=STATUS_POLICY_BLOCKED, message=message)

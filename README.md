@@ -150,6 +150,31 @@ draft and zero publications. The browser, servers and temporary profile are
 cleaned up on success or failure. It needs the Playwright Chromium build but
 does not need Ollama, credentials or an Internet-facing site.
 
+### Human approval for gated clicks
+
+A task may ask the agent to perform a gated click such as Publish. The model can
+attempt it normally, but the tool layer pauses it with `APPROVAL_REQUIRED` and
+writes `approval_request.json` in the run directory. The approval fingerprint
+binds the whole request: action tool/target, exact page URL, element signature,
+reason, tab id, allowed URL prefixes, target URL and the task's `verify` checks.
+The model cannot approve it. Other gates, such as non-GET Enter submit, still
+stop with `APPROVAL_REQUIRED` without creating a resumable request.
+
+```bash
+# 1. Run the task; it stops before Publish and prints the fingerprint.
+webhands run --task tasks/fixture_publish.json --cdp-url http://127.0.0.1:9222 --out runs/demo
+
+# 2. Review approval_request.json, then approve exactly this action.
+webhands approve --run-dir runs/demo --fingerprint <fingerprint> --cdp-url http://127.0.0.1:9222
+```
+
+`approve` verifies the request fingerprint, re-attaches to the same tab, and
+checks that the URL and element signature are unchanged before claiming the
+single-use `approval_execution.json` marker. It then clicks exactly the approved
+element, waits briefly for async effects, and runs the task's `verify` checks
+again. It writes `approval_result.json`; tampered requests, stale URL/elements
+and replays are refused.
+
 ## Task specification
 
 ```json
@@ -190,7 +215,7 @@ does not need Ollama, credentials or an Internet-facing site.
 |---|---|
 | `VERIFIED` | Model called `finish` and every independent check passed |
 | `VERIFICATION_FAILED` | Model called `finish`, but one or more checks failed |
-| `APPROVAL_REQUIRED` | Model attempted a forbidden/destructive action |
+| `APPROVAL_REQUIRED` | Model attempted a gated action; gated clicks write `approval_request.json` for human `approve` |
 | `POLICY_BLOCKED` | Disallowed URL/origin, popup or secret scope violation |
 | `LOOP_DETECTED` | Identical tool call repeated up to the limit |
 | `BUDGET_EXCEEDED` | Step, time or model-request budget exhausted |

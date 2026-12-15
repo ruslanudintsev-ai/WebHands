@@ -80,7 +80,7 @@ def save_requests(site):
 def test_webhands_draft_survives_crash_without_duplicate_save(
     tmp_path, site, crash, exit_code, initial_saves, recovery_state, runs,
 ):
-    assert version("crashflow") == "0.2.0a0"
+    assert version("crashflow") == "0.2.0a1"
     db = tmp_path / "tasks.db"
     queue = open_store(db)
     with launch_chrome(tmp_path) as chrome:

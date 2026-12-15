@@ -9,6 +9,8 @@ from webhands.models import TaskSpec
 from webhands.policy import (
     Policy,
     SecretStore,
+    approval_fingerprint,
+    approval_request_fingerprint,
     display_url,
     normalize_url,
     url_matches_prefix,
@@ -139,3 +141,46 @@ def test_enter_is_allowed_only_for_simple_get_forms():
         )
     with pytest.raises(ToolInputError):
         policy.check_key_submit({"tag": "input", "in_form": False})
+
+
+def test_approval_fingerprint_binds_action_and_element():
+    action = {
+        "tool": "click",
+        "target": "wh-1",
+        "page_url": "http://example.test/editor",
+        "element": {"tag": "button", "text": "Publish", "id": "publish"},
+        "reason": "matches forbidden action 'publish'",
+    }
+    fp = approval_fingerprint(action)
+    assert fp == approval_fingerprint(dict(action, element={"id": "publish", "text": "Publish", "tag": "button"}))
+    assert fp != approval_fingerprint(dict(action, target="wh-2"))
+    assert fp != approval_fingerprint(dict(action, page_url="http://example.test/other"))
+    assert fp != approval_fingerprint(dict(action, element={"tag": "button", "text": "Delete", "id": "delete"}))
+    assert fp != approval_fingerprint(dict(action, reason="different"))
+
+
+def test_approval_request_fingerprint_binds_scope_and_verification():
+    request = {
+        "version": 1,
+        "task_name": "fixture-publish",
+        "tab_id": "tab-1",
+        "target_url": "http://example.test/editor",
+        "allowed_url_prefixes": ["http://example.test/editor"],
+        "verify": [{"kind": "text_contains", "selector": "#status", "value": "PUBLISHED:"}],
+        "action": {
+            "tool": "click",
+            "target": "wh-5",
+            "page_url": "http://example.test/editor",
+            "element": {"tag": "button", "text": "Publish", "id": "publish"},
+            "reason": "matches forbidden action 'publish'",
+        },
+        "reason": "matches forbidden action 'publish'",
+    }
+    fp = approval_request_fingerprint(request)
+    assert fp == approval_request_fingerprint(json.loads(json.dumps(request)))
+    assert fp != approval_request_fingerprint(dict(request, verify=[]))
+    assert fp != approval_request_fingerprint(dict(request, allowed_url_prefixes=["http://example.test/"]))
+    assert fp != approval_request_fingerprint(dict(request, tab_id="tab-2"))
+    assert fp != approval_request_fingerprint(dict(request, target_url="http://example.test/other"))
+    assert fp != approval_request_fingerprint(dict(request, action=dict(request["action"], target="wh-4")))
+    assert fp != approval_request_fingerprint(dict(request, reason="different"))
