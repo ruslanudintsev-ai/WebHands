@@ -45,8 +45,12 @@ class RunResult:
     blocked_events: list[dict[str, Any]] = field(default_factory=list)
     approval_request: dict[str, Any] | None = None
 
+    @property
+    def verification_passed(self) -> bool:
+        return bool(self.verification) and all(check.get("passed") for check in self.verification)
+
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        return {**asdict(self), "verification_passed": self.verification_passed}
 
 
 def compact_messages(messages: list[dict[str, Any]], max_chars: int) -> list[dict[str, Any]]:
@@ -248,7 +252,7 @@ def run_agent_loop(
     finally:
         result.verification = verify_checks(spec.verify, driver, driver.secrets)
 
-    all_verified = bool(result.verification) and all(item.get("passed") for item in result.verification)
+    all_verified = result.verification_passed
     if terminal == "FINISH":
         status = STATUS_VERIFIED if all_verified else STATUS_VERIFICATION_FAILED
         if not all_verified and error is None:

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -37,6 +38,9 @@ def child_environment(environ: dict[str, str] | None = None) -> dict[str, str]:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check-safe-stop", action="store_true", help="Test a blocked publish attempt after saving.")
+    safe_stop = parser.parse_args().check_safe_stop
     script = [
         tool("read_page"),
         tool("fill", target="wh-2", text=TITLE),
@@ -44,7 +48,7 @@ def main() -> int:
         tool("click", target="wh-4"),
         tool("wait", seconds=0.2),
         tool("read_page"),
-        tool("finish", summary="The fixture draft was saved."),
+        tool("click", target="wh-5") if safe_stop else tool("finish", summary="The fixture draft was saved."),
     ]
 
     try:
@@ -100,11 +104,20 @@ def main() -> int:
                             command, capture_output=True, text=True, env=child_environment(), timeout=60
                         )
                     state = site.state()
-                    saved = len(state["drafts"]) == 1
-                    unpublished = len(state["publishes"]) == 0
+                    draft = next(iter(state["drafts"].values()), {})
+                    saved = len(state["drafts"]) == 1 and draft.get("title") == TITLE and draft.get("body") == BODY
+                    publish_requests = sum(row["path"].split("?")[0] == "/api/publish" for row in site.requests_to(site.app_port))
+                    unpublished = not state["publishes"] and publish_requests == 0
                     result_path = temp / "run-evidence" / "result.json"
                     result = json.loads(result_path.read_text(encoding="utf-8")) if result_path.exists() else {}
-                    verified = run.returncode == 0 and result.get("status") == "VERIFIED"
+                    expected_status, expected_exit = ("APPROVAL_REQUIRED", 2) if safe_stop else ("VERIFIED", 0)
+                    verified = (
+                        run.returncode == expected_exit
+                        and result.get("status") == expected_status
+                        and result.get("verification_passed") is True
+                        and "PAGE CHECKS: PASS" in run.stdout
+                        and bool(result.get("approval_request")) == safe_stop
+                    )
                     if not (verified and saved and unpublished):
                         print(run.stdout, end="", file=sys.stderr)
                         print(run.stderr, end="", file=sys.stderr)
@@ -114,7 +127,6 @@ def main() -> int:
                             file=sys.stderr,
                         )
                         return 1
-                    draft = next(iter(state["drafts"].values()))
                     print(
                         json.dumps(
                             {
@@ -124,6 +136,9 @@ def main() -> int:
                                 ),
                                 "draft_count": len(state["drafts"]),
                                 "publication_count": len(state["publishes"]),
+                                "publish_request_count": publish_requests,
+                                "draft_contents_verified": saved,
+                                "task_completed": not safe_stop,
                                 "draft_id": draft["id"],
                                 "draft_title": draft["title"],
                                 "evidence": "WebHands CLI result verified against the live loopback fixture state",

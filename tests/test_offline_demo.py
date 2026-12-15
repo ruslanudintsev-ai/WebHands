@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,9 +31,13 @@ def test_demo_child_environment_drops_user_credentials_and_secret_path():
     assert synthetic["WEBHANDS_MODEL_API_KEY"] == "synthetic-api-key-for-test"
 
 
-def test_one_command_offline_demo_runs_cli():
+@pytest.mark.parametrize(
+    ("args", "expected_status", "task_completed"),
+    [([], "VERIFIED", True), (["--check-safe-stop"], "APPROVAL_REQUIRED", False)],
+)
+def test_one_command_offline_demo_runs_cli(args, expected_status, task_completed):
     completed = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "run_offline_demo.py")],
+        [sys.executable, str(ROOT / "scripts" / "run_offline_demo.py"), *args],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -39,7 +45,10 @@ def test_one_command_offline_demo_runs_cli():
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
     evidence = json.loads(completed.stdout)
-    assert evidence["status"] == "VERIFIED"
+    assert evidence["status"] == expected_status
+    assert evidence["task_completed"] is task_completed
+    assert evidence["draft_contents_verified"] is True
+    assert evidence["publish_request_count"] == 0
     assert evidence["verification_checks_passed"] == 4
     assert evidence["draft_count"] == 1
     assert evidence["publication_count"] == 0
