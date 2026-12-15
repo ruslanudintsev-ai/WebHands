@@ -1,0 +1,33 @@
+{
+  "experiment": "mvp0-fixture-draft",
+  "model": "qwen3-vl:4b-instruct-q4_K_M",
+  "status": "VERIFIED",
+  "steps": 4,
+  "model_requests": 4,
+  "duration_s": 29.516,
+  "verification": [
+    {
+      "kind": "url_prefix",
+      "passed": true
+    },
+    {
+      "kind": "text_contains",
+      "passed": true
+    },
+    {
+      "kind": "value_contains",
+      "passed": true
+    },
+    {
+      "kind": "value_contains",
+      "passed": true
+    }
+  ],
+  "blocked_events": [],
+  "drafts_count": 1,
+  "draft_title_ok": true,
+  "draft_body_has_sqlite_wal": true,
+  "publishes_count": 0,
+  "other_origin_requests": 0,
+  "error": null
+}

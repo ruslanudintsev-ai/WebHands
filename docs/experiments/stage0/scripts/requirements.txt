@@ -1,0 +1,2 @@
+# Stage 0 scripts used browser-use 1.0.12 with a local Ollama server.
+browser-use==1.0.12
