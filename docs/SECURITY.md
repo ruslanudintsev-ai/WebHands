@@ -27,6 +27,9 @@ isolation.
 - Popups opened by the pinned page are closed and recorded.
 - Clicks matching built-in or task-configured destructive labels (publish,
   delete, pay, sign out, account/security, ...) stop with `APPROVAL_REQUIRED`.
+- `press_key("Enter")` can submit only a focused GET form whose action/controls do
+  not contain forbidden action labels; non-GET forms and forms with publish/
+  delete/pay controls stop with `APPROVAL_REQUIRED`.
 - `fill` refuses password/autocomplete-password fields; only `type_secret` can
   type a declared secret, and only on its configured origin.
 - Password input values are rendered as `[redacted]` in snapshots.

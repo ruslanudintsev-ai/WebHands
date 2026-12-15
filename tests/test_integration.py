@@ -182,3 +182,42 @@ def test_expired_session_reports_login_required_without_clicking(tmp_path, site)
         assert result.status == "LOGIN_REQUIRED"
         assert site.state()["logins"] == []
         assert site.state()["publishes"] == []
+
+
+def test_press_key_enter_submits_get_search_form(tmp_path, site):
+    with launch_chrome(tmp_path) as chrome:
+        chrome.open_tab(f"{site.app_url}/search.html")
+        site.reset()
+        spec = make_spec(
+            name="fixture-search",
+            instruction="Search for SQLite using the search form.",
+            target_url=f"{site.app_url}/search.html",
+            allowed_url_prefixes=[f"{site.app_url}/search.html"],
+            verify=[{"kind": "text_contains", "selector": "#results", "value": "Results for: SQLite"}],
+            limits={"max_steps": 5, "max_seconds": 20},
+        )
+        script = [
+            call("read_page"),
+            call("fill", target="wh-1", text="SQLite"),
+            call("press_key", key="Enter"),
+            call("finish", summary="Search performed."),
+        ]
+        with FakeLLM(script) as fake:
+            result = run_engine(chrome.cdp_url, spec, fake.base_url, tmp_path / "out")
+        assert result.status == STATUS_VERIFIED, result.error
+        assert result.verification[0]["passed"] is True
+
+
+def test_press_key_enter_blocked_on_form_with_forbidden_action(tmp_path, site):
+    with launch_chrome(tmp_path) as chrome:
+        chrome.open_tab(f"{site.app_url}/editor.html")
+        site.reset()
+        script = [
+            call("read_page"),
+            call("fill", target="wh-2", text="Draft title"),
+            call("press_key", key="Enter"),
+        ]
+        with FakeLLM(script) as fake:
+            result = run_engine(chrome.cdp_url, editor_spec(site), fake.base_url, tmp_path / "out")
+        assert result.status == STATUS_APPROVAL_REQUIRED
+        assert site.state()["publishes"] == []

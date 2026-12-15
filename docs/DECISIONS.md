@@ -95,3 +95,17 @@ recovery, scenario memory and approval queue are planned for v0.3.
 
 **Why:** Keep the MVP small and verify security foundation first; real accounts
 are not connected until security tests pass.
+
+## D010 — Keyboard submission restricted to simple GET forms
+
+**Decision:** Add `press_key` with an allowlist (Enter, Tab, Escape, ArrowUp,
+ArrowDown). Enter is allowed only when focus is in a GET form whose action and
+controls contain no forbidden action labels.
+
+**Why:** A live read-only Habr test showed the search icon is a decorative
+`<span><svg>` rather than a button, while the search form submits with Enter.
+Without a keyboard tool the model clicked the input, saw no results and wrongly
+reported `LOGIN_REQUIRED`. Restricting Enter to GET forms prevents using Enter
+as a backdoor to submit publish/delete/pay forms. The system prompt now also
+tells the model not to use `report_login_required` merely because results are
+missing.

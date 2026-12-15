@@ -38,7 +38,7 @@ flowchart LR
 |---|---|
 | `browser.py` | Connect over CDP, list/select one tab, route-level navigation/popup guard, snapshot with refs, click/fill/wait/type_secret, verifier DOM reads, disconnect without closing the browser |
 | `policy.py` | URL normalization and prefix checks, forbidden click gate, password-fill gate, secret store + origin scoping + redaction |
-| `tools.py` | Seven-tool OpenAI schema, argument validation, dispatch, terminal outcomes |
+| `tools.py` | Eight-tool OpenAI schema, argument validation, dispatch, terminal outcomes |
 | `loop.py` | Model loop, budgets, repeat detection, context compaction, final status, result object |
 | `verifier.py` | Independent DOM checks (`url_prefix`, `text_contains`, `value_contains`, `value_nonempty`, `element_exists`) |
 | `llm.py` | Minimal OpenAI-compatible `/chat/completions` client using `urllib` |
@@ -79,6 +79,7 @@ flowchart LR
 | `fill` | `target`, `text` | Ref; password/autocomplete password fields rejected (`type_secret` only); text ≤ 5000 chars |
 | `type_secret` | `name`, `target` | Secret must exist and its origin must match current page origin; value never returned/logged |
 | `wait` | `seconds` | Clamped to 0–10 seconds |
+| `press_key` | `key` | Allowlist Enter/Tab/Escape/ArrowUp/ArrowDown; Enter is allowed only in a focused GET form whose controls/action contain no forbidden action labels |
 | `finish` | `summary` | Ends the loop; triggers independent verification |
 | `report_login_required` | `reason` | Ends with `LOGIN_REQUIRED`; no further actions |
 

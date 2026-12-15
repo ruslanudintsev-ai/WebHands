@@ -82,6 +82,35 @@ ELEMENT_INFO_JS = r"""
 }
 """
 
+KEY_CONTEXT_JS = r"""
+() => {
+  const el = document.activeElement;
+  if (!el) return {tag: '', in_form: false};
+  const tag = el.tagName.toLowerCase();
+  const type = (el.getAttribute('type') || '').toLowerCase();
+  const form = el.closest('form');
+  const out = {tag, type, id: el.id || '', name: el.getAttribute('name') || '', in_form: !!form};
+  if (form) {
+    const controls = [];
+    for (const c of form.querySelectorAll('button, input[type=submit], input[type=image], [role=button]')) {
+      controls.push([
+        c.getAttribute('aria-label') || '', c.getAttribute('title') || '',
+        c.innerText || '', c.value || '', c.id || '', c.name || '',
+      ].join(' ').trim());
+    }
+    out.form = {
+      method: (form.getAttribute('method') || 'get').toLowerCase(),
+      action: form.getAttribute('action') || '',
+      controls: controls.slice(0, 10),
+      text: (form.innerText || '').slice(0, 500),
+    };
+  }
+  return out;
+}
+"""
+
+ALLOWED_KEYS = ("Enter", "Tab", "Escape", "ArrowUp", "ArrowDown")
+
 
 def format_observation(snapshot: dict[str, Any], secrets: SecretStore | None = None) -> str:
     redact = secrets.redact if secrets else (lambda text: text)
@@ -368,6 +397,32 @@ class BrowserDriver:
         page = self._require_page()
         page.wait_for_timeout(int(seconds * 1000))
         return f"Waited {seconds:g}s"
+
+    def press_key(self, key: str) -> str:
+        self.check_page_url()
+        if not isinstance(key, str) or key not in ALLOWED_KEYS:
+            raise ToolInputError(f"Unsupported key; allowed: {', '.join(ALLOWED_KEYS)}")
+        page = self._require_page()
+        if key == "Enter":
+            context = page.evaluate(KEY_CONTEXT_JS)
+            self.policy.check_key_submit(context)
+        before_blocked = len(self.blocked_events)
+        try:
+            page.keyboard.press(key)
+        except Exception as exc:
+            if len(self.blocked_events) > before_blocked:
+                raise PolicyBlockedError("Navigation to a disallowed URL was blocked") from None
+            raise ToolInputError(f"Key press failed: {type(exc).__name__}") from None
+        if key == "Enter":
+            try:
+                page.wait_for_timeout(250)
+                page.wait_for_load_state("domcontentloaded", timeout=5000)
+            except Exception:
+                pass
+        if len(self.blocked_events) > before_blocked:
+            raise PolicyBlockedError("Navigation or popup to a disallowed URL was blocked")
+        self.check_page_url()
+        return f"Pressed {key}; current URL: {display_url(page.url)}"
 
     # --- independent verification helpers ---------------------------------
 
