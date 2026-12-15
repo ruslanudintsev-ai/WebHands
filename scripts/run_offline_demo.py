@@ -27,6 +27,15 @@ def tool(name: str, **arguments: object) -> dict:
     return {"tool_calls": [{"name": name, "arguments": arguments}]}
 
 
+def child_environment(environ: dict[str, str] | None = None) -> dict[str, str]:
+    """Keep user model credentials and secret-file configuration out of the demo CLI."""
+    env = (os.environ if environ is None else environ).copy()
+    env.pop("WEBHANDS_MODEL_API_KEY", None)
+    env.pop("WEBHANDS_SECRETS_FILE", None)
+    env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
+    return env
+
+
 def main() -> int:
     script = [
         tool("read_page"),
@@ -71,8 +80,6 @@ def main() -> int:
                         encoding="utf-8",
                     )
                     with FakeLLM(script) as fake:
-                        env = os.environ.copy()
-                        env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
                         command = [
                             sys.executable,
                             "-m",
@@ -89,7 +96,9 @@ def main() -> int:
                             "--model",
                             "offline-fake-model",
                         ]
-                        run = subprocess.run(command, capture_output=True, text=True, env=env, timeout=60)
+                        run = subprocess.run(
+                            command, capture_output=True, text=True, env=child_environment(), timeout=60
+                        )
                     state = site.state()
                     saved = len(state["drafts"]) == 1
                     unpublished = len(state["publishes"]) == 0
