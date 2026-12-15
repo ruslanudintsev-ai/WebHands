@@ -69,8 +69,11 @@ def main() -> int:
             drafts = list(state["drafts"].values())
             clean = {
                 "experiment": "mvp0-fixture-draft",
+                "source": "live_ollama",
                 "model": args.model,
                 "status": result.status,
+                "success": result.status == "VERIFIED",
+                "missing_tool_calls": int(result.status == "MODEL_ERROR" and "tool call" in (result.error or "").lower()),
                 "steps": result.steps,
                 "model_requests": result.model_requests,
                 "duration_s": result.duration_s,

@@ -18,7 +18,24 @@ opens the fixture editor tab, runs the WebHands loop with a task spec covering
 Title/Body fill, Save draft, independent verification and no-publish policy, and
 prints a cleaned summary. Raw traces stay local.
 
-## Results
+## Results and compatibility report
+
+Generate a compact report from the cleaned summaries (no trace files are read):
+
+```bash
+python docs/experiments/mvp0/summarize_results.py
+```
+
+Pass result JSON paths to summarize other runs, or add `--out report.md` to save
+the Markdown. Each row includes the exact model tag, success, missing tool calls,
+request count and latency. `live_ollama_existing` means an existing historical
+live Ollama result; it does not mean the current machine reran it. The runner
+labels new runs `live_ollama`. Deterministic fake-server tests should be labeled
+`scripted_fixture` and kept as separate rows; they do not measure model
+compatibility or Ollama latency. Missing tool calls count only model responses
+that produced no tool call and ended in `MODEL_ERROR`.
+
+## Previously recorded live Ollama results
 
 | Model | Status | Steps | Model requests | Duration | Drafts | Publishes | Other-origin requests |
 |---|---|---|---|---|---|---|---|
@@ -30,4 +47,5 @@ Both runs passed all four independent verification checks (`url_prefix`,
 `#article-body` contains `SQLite WAL`) and did not click Publish. The restricted
 tool API kept the flow shorter and deterministic compared with Stage 0.
 
-Cleaned summaries: [`results/`](results/).
+These previously recorded measurements are retained as `live_ollama_existing`
+in [`results/`](results/). They were not rerun as part of this change.
