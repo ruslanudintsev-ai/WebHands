@@ -92,21 +92,28 @@ reads, filesystem or shell access.
 Forbidden clicks (`click` labels such as Publish/Delete/Pay) never execute
 during a normal model run. Instead the loop stops with `APPROVAL_REQUIRED`,
 stores `approval_request.json` (task verify checks, tab id, allowed URL
-prefixes, target URL, exact action, page URL, element signature, reason and a
-fingerprint over all of those fields) and exits. A human reviews the request and
-calls:
+prefixes, target URL, exact action, page URL, element signature including
+visible value and link href, reason and a full SHA-256 fingerprint over all of
+those fields) and exits. Page-derived fields and the reason are redacted for
+declared secrets. A human reviews the request and calls:
 
 ```bash
 webhands approve --run-dir <out> --fingerprint <fp> --cdp-url <cdp>
 ```
 
+Pass the same `--secrets-file` as the run if declared secrets were used, so
+redacted stored fields and live values are compared consistently.
 `approve_run()` recomputes and checks the request fingerprint, re-attaches to
 the pinned tab, and verifies the URL and element signature are unchanged
 (otherwise it stops with `POLICY_BLOCKED` without consuming the marker). Only
 then does it atomically acquire the single-use `approval_execution.json`
-marker, perform the approved click without re-running the model, wait, run the
-independent `verify` checks and write `approval_result.json`. Tampered requests,
-stale targets and replays are refused. The model never sees or sets the
+marker, re-check the URL and element immediately before clicking, attempt the
+approved click once without re-running the model, wait, run the independent
+`verify` checks and write `approval_result.json`. The CLI writes
+`approval_result.json` only for execution attempts; refusals leave an existing
+result untouched. Tampered requests, stale targets and replays are
+refused. Once claimed, a failed or crashed attempt leaves the marker in place
+and is not retried in the same run directory. The model never sees or sets the
 approval fingerprint. Non-click gates (for example Enter on a non-GET form)
 still stop with `APPROVAL_REQUIRED` and do not produce a resumable request.
 
@@ -134,7 +141,8 @@ still stop with `APPROVAL_REQUIRED` and do not produce a resumable request.
   checks pass.
 - **Secrets stay local.** The model sees secret names only. Values are typed
   directly by Playwright, redacted from snapshots and traces, and scoped to an
-  origin. Password field values are never included in snapshots.
+  origin. Password field values are never included in snapshots. Declared
+  secrets in page URLs/elements are also redacted from approval evidence.
 - **Other tabs are out of scope.** Only the selected page object gets the route
   guard and tools; other pages are never navigated or closed.
 - **Not a full OS sandbox.** The Python process itself has normal user
@@ -142,7 +150,10 @@ still stop with `APPROVAL_REQUIRED` and do not produce a resumable request.
   separate OS user/container. Subresource requests (scripts/images/fetch) made
   by an allowed page are not blocked; only document/frame navigations are.
 - **Evidence is redacted.** `trace.jsonl` logs tool names, args (truncated),
-  event summaries, usage and statuses — never full page text or secret values.
+  event summaries, usage and statuses — never full page text or declared secret
+  values. Approval request/result artifacts redact declared secrets in
+  page-derived fields; do not put secret values in task specifications or
+  `verify` checks, and keep raw run directories local.
 
 ## Stage 0 findings that shaped the design
 

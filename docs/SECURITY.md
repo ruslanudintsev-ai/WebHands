@@ -13,7 +13,7 @@ isolation.
 |---|---|
 | Browser profile / sessions | Use a dedicated profile; WebHands never reads cookies, localStorage or storageState |
 | Other tabs | Out of scope; only the pinned tab receives tools and a route guard |
-| Secrets | External JSON file outside the repository; typed only by `type_secret`; origin-scoped; redacted from snapshots/traces |
+| Secrets | External JSON file outside the repository; typed only by `type_secret`; origin-scoped; redacted from snapshots, traces and page-derived approval evidence |
 | Page content | Untrusted data; navigation blocked outside `allowed_url_prefixes`; forbidden clicks blocked; password field values never returned |
 | Model | Untrusted planner; arguments validated; tool surface restricted; `finish` does not imply success |
 | Verification | Independent checks against the real page decide `VERIFIED` |
@@ -27,11 +27,16 @@ isolation.
 - Popups opened by the pinned page are closed and recorded.
 - Clicks matching built-in or task-configured destructive labels (publish,
   delete, pay, sign out, account/security, ...) stop with `APPROVAL_REQUIRED`.
-  Execution requires a separate human `webhands approve` call bound to a
-  fingerprint over the whole request (action/target, page URL, element
-  signature, reason, tab id, allowed URL prefixes, target URL and verify
-  checks); tampered requests, stale URL/elements and replays are refused
-  (`approval_execution.json` claimed only after validation, atomically).
+  Execution requires a separate human `webhands approve` call bound to a full
+  SHA-256 fingerprint over the whole request (action/target, page URL, element
+  signature including value/href, reason, tab id, allowed URL prefixes, target
+  URL and verify checks); tampered requests, stale URL/elements and replays are
+  refused. The single-use `approval_execution.json` marker is claimed atomically
+  only after validation, URL/element checks are repeated immediately before the
+  click, and there is at most one click attempt. A failed or crashed attempt
+  leaves the marker in place and is not retried in that run directory. Declared
+  secrets in page-derived approval fields are redacted; pass the same secrets
+  file to `approve` as to `run`.
 - `press_key("Enter")` can submit only a focused GET form whose action/controls do
   not contain forbidden action labels; non-GET forms and forms with publish/
   delete/pay controls stop with `APPROVAL_REQUIRED`.
@@ -40,8 +45,11 @@ isolation.
 - Password input values are rendered as `[redacted]` in snapshots.
 - Loop control stops repeated identical calls, step/time/request budgets and
   model errors; success requires independent verification.
-- Traces do not contain full page text or secret values; secret redaction also
-  covers URL-encoded, JSON-escaped and base64 forms.
+- Traces do not contain full page text or declared secret values; secret
+  redaction also covers URL-encoded, JSON-escaped and base64 forms. Page-derived
+  URL, element and reason fields in `approval_request.json`/approval results are
+  redacted for declared secrets; do not put secret values in task specs or
+  `verify` checks, and keep raw run directories local.
 
 ## What WebHands does **not** guarantee
 
@@ -54,9 +62,11 @@ isolation.
   models for pages with sensitive content. Prefer a local Ollama model.
 - Independent verification checks the declared selectors/URL/values; it is not
   a proof of semantic intent. Choose checks that represent real completion.
-- Approval is a single human-approved click with URL/element binding and
-  post-approval verification; it does not prove the action's broader semantic
-  effect beyond those checks.
+- Approval is at most one human-approved click attempt with URL/element binding
+  and post-approval verification; it does not prove the action's broader
+  semantic effect beyond those checks. The fingerprint is a local integrity
+  binding, not a cryptographic signature or authentication of the approver —
+  protect the run directory and verify the printed fingerprint yourself.
 - MVP does not include account registration, password manager integration or
   automatic login flows; use only pre-authorized sessions.
 - No CAPTCHA bypass, no stealth/proxy bypassing, no multi-tab operation.

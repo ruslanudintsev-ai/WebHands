@@ -114,12 +114,13 @@ missing.
 
 **Decision:** Forbidden clicks stop with `APPROVAL_REQUIRED` and produce an
 `approval_request.json`. A separate `webhands approve` CLI (not a model tool)
-recomputes a fingerprint over the whole request (action/target, page URL,
-element signature, reason, tab id, allowed URL prefixes, target URL and verify
-checks), refuses tampered requests, verifies the page URL and element signature
-are unchanged, atomically claims a single-use `approval_execution.json` marker,
-executes exactly that click after validation, then reruns the task's independent
-`verify` checks. Replays are refused.
+recomputes a full SHA-256 fingerprint over the whole request (action/target,
+page URL, element signature including value/href, reason, tab id, allowed URL
+prefixes, target URL and verify checks), refuses tampered requests, verifies the
+page URL and element signature are unchanged, atomically claims a single-use
+`approval_execution.json` marker, attempts at most one click after validation,
+then reruns the task's independent `verify` checks. Replays are refused and
+refusals do not overwrite an existing `approval_result.json`.
 
 **Why:** On a test page the model can prepare and save a draft, then attempt
 Publish; a human explicitly approves that one action and the approved click is

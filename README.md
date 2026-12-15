@@ -154,11 +154,13 @@ does not need Ollama, credentials or an Internet-facing site.
 
 A task may ask the agent to perform a gated click such as Publish. The model can
 attempt it normally, but the tool layer pauses it with `APPROVAL_REQUIRED` and
-writes `approval_request.json` in the run directory. The approval fingerprint
-binds the whole request: action tool/target, exact page URL, element signature,
-reason, tab id, allowed URL prefixes, target URL and the task's `verify` checks.
-The model cannot approve it. Other gates, such as non-GET Enter submit, still
-stop with `APPROVAL_REQUIRED` without creating a resumable request.
+writes `approval_request.json` in the run directory. The full SHA-256 approval
+fingerprint binds the whole request: action tool/target, exact page URL, element
+signature (tag, type, id, name, value, link href, title, aria and text), reason,
+tab id, allowed URL prefixes, target URL and the task's `verify` checks. Declared
+secret values are redacted from the stored page URL, element signature and
+reason. The model cannot approve it. Other gates, such as non-GET Enter submit,
+still stop with `APPROVAL_REQUIRED` without creating a resumable request.
 
 ```bash
 # 1. Run the task; it stops before Publish and prints the fingerprint.
@@ -169,11 +171,17 @@ webhands approve --run-dir runs/demo --fingerprint <fingerprint> --cdp-url http:
 ```
 
 `approve` verifies the request fingerprint, re-attaches to the same tab, and
-checks that the URL and element signature are unchanged before claiming the
-single-use `approval_execution.json` marker. It then clicks exactly the approved
-element, waits briefly for async effects, and runs the task's `verify` checks
-again. It writes `approval_result.json`; tampered requests, stale URL/elements
-and replays are refused.
+checks that the URL and element signature are unchanged before atomically
+claiming the single-use `approval_execution.json` marker. It re-checks them
+immediately before clicking, attempts the approved click at most once, waits
+briefly for async effects, and runs the task's `verify` checks again.
+`approval_result.json` is written only for an actual execution attempt;
+refusals (tampered request, wrong fingerprint, stale URL/element, or replay)
+exit non-zero without overwriting an earlier result.
+If the run used a secrets file, pass the same `--secrets-file` to `approve` so
+redacted stored fields match the live page. After the marker is claimed, a
+failed or crashed attempt is not retried in the same run directory; inspect the
+page state and start a new task run if needed.
 
 ## Task specification
 

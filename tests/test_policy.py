@@ -8,10 +8,12 @@ from webhands.errors import ApprovalRequiredError, ConfigError, PolicyBlockedErr
 from webhands.models import TaskSpec
 from webhands.policy import (
     Policy,
+    Secret,
     SecretStore,
     approval_fingerprint,
     approval_request_fingerprint,
     display_url,
+    element_signature,
     normalize_url,
     url_matches_prefix,
 )
@@ -148,15 +150,41 @@ def test_approval_fingerprint_binds_action_and_element():
         "tool": "click",
         "target": "wh-1",
         "page_url": "http://example.test/editor",
-        "element": {"tag": "button", "text": "Publish", "id": "publish"},
+        "element": {"tag": "button", "text": "Publish", "id": "publish", "value": "Publish", "href": ""},
         "reason": "matches forbidden action 'publish'",
     }
     fp = approval_fingerprint(action)
-    assert fp == approval_fingerprint(dict(action, element={"id": "publish", "text": "Publish", "tag": "button"}))
+    assert len(fp) == 64
+    assert fp == approval_fingerprint(
+        dict(action, element={"href": "", "value": "Publish", "id": "publish", "text": "Publish", "tag": "button"})
+    )
     assert fp != approval_fingerprint(dict(action, target="wh-2"))
     assert fp != approval_fingerprint(dict(action, page_url="http://example.test/other"))
     assert fp != approval_fingerprint(dict(action, element={"tag": "button", "text": "Delete", "id": "delete"}))
+    assert fp != approval_fingerprint(dict(action, element=dict(action["element"], value="Delete")))
+    assert fp != approval_fingerprint(dict(action, element=dict(action["element"], href="http://example.test/delete")))
     assert fp != approval_fingerprint(dict(action, reason="different"))
+
+
+def test_element_signature_binds_value_and_href_and_redacts_declared_secrets():
+    secrets = SecretStore(
+        {"password": Secret(name="password", value="local-secret-value", origin="http://example.test")}
+    )
+    signature = element_signature(
+        {
+            "tag": "a",
+            "id": "publish",
+            "text": "Publish local-secret-value",
+            "value": "local-secret-value",
+            "href": "http://example.test/delete?token=local-secret-value",
+        },
+        secrets=secrets,
+    )
+    assert signature["value"] == "<secret:redacted>"
+    assert signature["href"] == "http://example.test/delete?token=<secret:redacted>"
+    assert signature["text"] == "Publish <secret:redacted>"
+    assert "local-secret-value" not in json.dumps(signature)
+    assert set(signature) >= {"tag", "id", "value", "href", "text"}
 
 
 def test_approval_request_fingerprint_binds_scope_and_verification():
@@ -177,6 +205,7 @@ def test_approval_request_fingerprint_binds_scope_and_verification():
         "reason": "matches forbidden action 'publish'",
     }
     fp = approval_request_fingerprint(request)
+    assert len(fp) == 64
     assert fp == approval_request_fingerprint(json.loads(json.dumps(request)))
     assert fp != approval_request_fingerprint(dict(request, verify=[]))
     assert fp != approval_request_fingerprint(dict(request, allowed_url_prefixes=["http://example.test/"]))
