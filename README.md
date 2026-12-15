@@ -150,6 +150,12 @@ draft and zero publications. The browser, servers and temporary profile are
 cleaned up on success or failure. It needs the Playwright Chromium build but
 does not need Ollama, credentials or an Internet-facing site.
 
+Run the separate stop scenario with `python scripts/run_offline_demo.py --check-safe-stop`.
+It saves the same exact draft, then tries an out-of-scope publish click.
+The WebHands CLI exits nonzero with `APPROVAL_REQUIRED` and `PAGE CHECKS: PASS`:
+the draft checks passed, but the run did not finish. The demo exits zero only if
+that stop was reproduced without a publish request.
+
 ### Human approval for gated clicks
 
 A task may ask the agent to perform a gated click such as Publish. The model can

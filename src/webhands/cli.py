@@ -134,6 +134,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
     print(f"STATUS: {result.status}")
     print(f"STEPS: {result.steps}  MODEL_REQUESTS: {result.model_requests}  DURATION: {result.duration_s}s")
     if result.verification:
+        state = "PASS" if result.verification_passed else "FAIL"
+        print(f"PAGE CHECKS: {state}")
+        if result.verification_passed and result.status != STATUS_VERIFIED:
+            print("The checked page state was confirmed; the run did not complete successfully.")
         for check in result.verification:
             mark = "PASS" if check.get("passed") else "FAIL"
             print(f"VERIFY {mark} {check.get('kind')}: {truncate(str(check.get('detail', '')), 120)}")
