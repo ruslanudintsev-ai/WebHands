@@ -136,6 +136,20 @@ target tab, prints the CDP URL and keeps running until `Ctrl+C`. Then open the
 tab in the fixture (or use `--fixture-url` in your own script) and run a task
 against it. All fixture data is fake.
 
+To run the complete offline draft flow in one command, use:
+
+```bash
+python scripts/run_offline_demo.py
+```
+
+This starts the loopback-only fake editor, a temporary isolated headless
+Chromium profile and a deterministic fake OpenAI-compatible model. It runs the
+actual `python -m webhands run` entry point, checks the CLI's independent
+verification against fixture state, and prints the saved draft ID, exactly one
+draft and zero publications. The browser, servers and temporary profile are
+cleaned up on success or failure. It needs the Playwright Chromium build but
+does not need Ollama, credentials or an Internet-facing site.
+
 ## Task specification
 
 ```json
