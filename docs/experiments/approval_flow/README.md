@@ -17,12 +17,12 @@ covers:
    fixture `publishes == []`;
 3. a wrong fingerprint is rejected and still publishes nothing;
 4. a tampered request (weakened `verify` checks) is rejected without publishing
-   or consuming the execution marker; stale URL/element checks are covered by
-   unit tests;
+   or consuming the execution marker; stale URL/element/value/href checks and
+   secret redaction of approval evidence are covered by unit tests;
 5. the correct human approval clicks exactly that element, verifies
    `PUBLISHED:` plus the title and returns `VERIFIED`, one publication;
-6. replaying the same approval is refused by `approval_execution.json`; the
-   publication count stays 1.
+6. replaying the same approval is refused by `approval_execution.json`, the
+   publication count stays 1, and `approval_result.json` is not overwritten.
 
 ## Live local-model run
 
