@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import html
 import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 FAKE_COOKIE = "fixture-session-cookie-do-not-leak"
 FAKE_PASSWORD = "FixturePass-16ch"
@@ -65,8 +66,7 @@ EXPIRED_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>Fixtur
 <button type="submit" id="login-submit">Sign in</button>
 </form></body></html>"""
 
-LOGIN_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>Fixture login</title></head>
-<body><h1>Fixture login</h1>
+LOGIN_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>Fixture login</title></head><body><h1>Fixture login</h1>
 <form onsubmit="return false">
 <label for="username">Email</label><input id="username" name="email">
 <label for="password">Password</label><input id="password" name="password" type="password" oninput="document.getElementById('password-length').textContent='Password length: '+this.value.length">
@@ -81,6 +81,16 @@ async function doLogin(){{
   document.getElementById('login-status').textContent = data.ok ? 'Login OK' : 'Login failed';
 }}
 </script></body></html>"""
+
+
+SEARCH_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>Fixture search</title></head>
+<body><h1>Fixture search</h1>
+<form action="/search.html" method="get">
+<label for="q">Query</label><input id="q" name="q" value="">
+<input type="hidden" name="target_type" value="posts">
+</form>
+<div id="results">{results}</div>
+</body></html>"""
 
 
 class FixtureSite:
@@ -167,6 +177,14 @@ class FixtureSite:
                         self._send(200, EXPIRED_HTML)
                     elif path == "/login.html":
                         self._send(200, LOGIN_HTML.format())
+                    elif path == "/search.html":
+                        query = parse_qs(urlparse(self.path).query).get("q", [""])[0]
+                        results = (
+                            f"Results for: {html.escape(query)}"
+                            if query
+                            else "No search yet"
+                        )
+                        self._send(200, SEARCH_HTML.format(results=results))
                     else:
                         self._send(404, "not found")
                 else:

@@ -8,7 +8,7 @@ browser experiments in [`experiments/stage0/`](experiments/stage0/REPORT.md).
 - [x] Playwright-over-CDP driver attaching to an existing browser, pinned to one
       explicitly selected tab (URL prefix or tab id); disconnect leaves browser running.
 - [x] Restricted tool API: `read_page`, `click`, `fill`, `type_secret`, `wait`,
-      `finish`, `report_login_required` — no arbitrary code/network/cookies.
+      `press_key`, `finish`, `report_login_required` — no arbitrary code/network/cookies.
 - [x] URL prefix policy with normalization; route-level navigation guard and
       popup blocking; other tabs untouched.
 - [x] Forbidden-action gate (`APPROVAL_REQUIRED`) for publish/delete/pay and

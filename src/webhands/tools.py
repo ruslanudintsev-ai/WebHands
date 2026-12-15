@@ -95,6 +95,24 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "press_key",
+            "description": "Press a keyboard key on the focused element. Use Enter to submit a simple GET search form after focusing its input; non-GET forms and forms with forbidden actions are blocked.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "enum": ["Enter", "Tab", "Escape", "ArrowUp", "ArrowDown"],
+                    },
+                },
+                "required": ["key"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "finish",
             "description": "End the task with a short factual summary. An independent verifier decides whether the task succeeded.",
             "parameters": {
@@ -217,6 +235,13 @@ class ToolExecutor:
             if set(args) - {"seconds"} or "seconds" not in args:
                 raise ToolInputError("wait requires exactly {'seconds'}")
             return ToolOutcome(message=self.driver.wait(args["seconds"]))
+
+        if name == "press_key":
+            if set(args) - {"key"} or "key" not in args:
+                raise ToolInputError("press_key requires exactly {'key'}")
+            if not isinstance(args["key"], str):
+                raise ToolInputError("press_key 'key' must be a string")
+            return ToolOutcome(message=self.driver.press_key(args["key"]))
 
         if name == "finish":
             if set(args) - {"summary"} or "summary" not in args:

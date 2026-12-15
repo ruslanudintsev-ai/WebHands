@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from webhands.errors import ApprovalRequiredError, ConfigError, PolicyBlockedError, SecretAccessError
+from webhands.errors import ApprovalRequiredError, ConfigError, PolicyBlockedError, SecretAccessError, ToolInputError
 from webhands.models import TaskSpec
 from webhands.policy import (
     Policy,
@@ -105,3 +105,37 @@ def test_task_spec_validation():
     bad["allowed_url_prefixes"] = []
     with pytest.raises(ConfigError):
         TaskSpec.from_dict(bad)
+
+
+def test_enter_is_allowed_only_for_simple_get_forms():
+    policy = Policy(["https://example.test/search"])
+    policy.check_key_submit(
+        {
+            "tag": "input",
+            "in_form": True,
+            "form": {"method": "get", "action": "/search", "controls": ["Search"], "text": "Query"},
+        }
+    )
+    with pytest.raises(ApprovalRequiredError):
+        policy.check_key_submit(
+            {
+                "tag": "input",
+                "in_form": True,
+                "form": {"method": "post", "action": "/publish", "controls": [], "text": ""},
+            }
+        )
+    with pytest.raises(ApprovalRequiredError):
+        policy.check_key_submit(
+            {
+                "tag": "input",
+                "in_form": True,
+                "form": {
+                    "method": "get",
+                    "action": "/editor",
+                    "controls": ["Publish"],
+                    "text": "Article title Publish",
+                },
+            }
+        )
+    with pytest.raises(ToolInputError):
+        policy.check_key_submit({"tag": "input", "in_form": False})

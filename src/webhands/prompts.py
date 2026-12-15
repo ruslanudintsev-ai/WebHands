@@ -13,8 +13,9 @@ Rules:
 - Work only in the current tab and allowed URLs. Other tabs are out of scope.
 - Publishing, deleting, paying, account/security changes and other destructive actions are forbidden. The tool layer rejects them; stop and report instead of trying workarounds.
 - Refs like wh-1, wh-2 come from the latest read_page observation and may become stale after navigation; call read_page again when needed.
+- To submit a search or GET form, focus its input with click/fill and call press_key("Enter"); do not guess a decorative icon if it is not listed as an interactive element.
 - When the task is complete, call finish(summary=...) with a short factual summary. A separate verifier checks the actual page; your message cannot mark the task as successful.
-- If the page says the session is expired or requires login, call report_login_required(reason=...).
+- If the page explicitly says the session is expired or requires login, call report_login_required(reason=...). Never call it just because expected results are missing or a page is dynamic; report what is missing in finish(summary=...) instead.
 - Be efficient and use as few steps as possible.
 """
 

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from .errors import ApprovalRequiredError, ConfigError, PolicyBlockedError, SecretAccessError
+from .errors import ApprovalRequiredError, ConfigError, PolicyBlockedError, SecretAccessError, ToolInputError
 
 DEFAULT_FORBIDDEN_CLICK_TEXTS = (
     "publish",
@@ -244,3 +244,28 @@ class Policy:
             raise PolicyBlockedError(
                 "Password fields must be filled with type_secret, not fill"
             )
+
+    def check_key_submit(self, context: dict) -> None:
+        """Enter may submit only a simple GET form with no forbidden actions."""
+        if not context.get("in_form"):
+            raise ToolInputError("Focus a search/input field inside a GET form before pressing Enter")
+        if context.get("tag") not in ("input", "textarea", "select"):
+            raise ToolInputError("Focus an input field before pressing Enter")
+        form = context.get("form") or {}
+        if str(form.get("method", "get")).lower() != "get":
+            raise ApprovalRequiredError(
+                "Submitting a non-GET form with Enter requires explicit human approval"
+            )
+        haystack = " ".join(
+            [
+                str(form.get("action", "")),
+                str(form.get("text", "")),
+                *[str(item) for item in (form.get("controls") or [])],
+            ]
+        ).lower()
+        for term in self.forbidden_click_texts:
+            if term and term in haystack:
+                raise ApprovalRequiredError(
+                    f"Submitting this form with Enter matches forbidden action {term!r}; "
+                    "explicit human approval is required"
+                )
